@@ -89,6 +89,17 @@
 
     <button type="button" onclick="runCheck()">بررسی مجدد وضعیت</button>
     <div class="note" id="logText">سیستم آماده دریافت ماژول‌های پایش واقعی است.</div>
+
+    <hr style="border:0;border-top:1px solid #334155;margin:18px 0;">
+    <form onsubmit="checkAddress(event)" style="display:flex;gap:8px;flex-wrap:wrap;">
+      <input
+        id="addrInput"
+        type="text"
+        placeholder="آدرس کیف‌پول یا هش تراکنش را وارد کن"
+        style="flex:1;min-width:210px;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:10px;padding:10px 12px;"
+      />
+      <button type="submit">بررسی آدرس</button>
+    </form>
   </main>
 
   <script>
@@ -96,6 +107,20 @@
       const now = new Date().toLocaleTimeString('fa-IR');
       document.getElementById('lastCheck').textContent = now;
       document.getElementById('logText').textContent = 'بررسی محلی در ساعت ' + now + ' انجام شد.';
+    }
+
+    function checkAddress(e) {
+      e.preventDefault();
+      const val = document.getElementById('addrInput').value.trim();
+      const now = new Date().toLocaleTimeString('fa-IR');
+      document.getElementById('lastCheck').textContent = now;
+      if (!val) {
+        document.getElementById('alertState').textContent = 'ناقص';
+        document.getElementById('logText').textContent = 'لطفاً یک آدرس یا هش معتبر وارد کن.';
+        return;
+      }
+      document.getElementById('alertState').textContent = 'بررسی شد';
+      document.getElementById('logText').textContent = 'شناسه «' + val.slice(0, 14) + '...» در ' + now + ' ثبت شد.';
     }
   </script>
 </body>
