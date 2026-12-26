@@ -37,6 +37,7 @@
       padding: 6px 12px;
       border-radius: 999px;
       font-size: 0.85rem;
+      white-space: nowrap;
     }
     .grid {
       display: grid;
@@ -61,7 +62,31 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .note { color: #cbd5e1; font-size: 0.9rem; margin-top: 12px; }
+    button.secondary {
+      background: #334155;
+      color: #f8fafc;
+      font-weight: 600;
+    }
+    .note { color: #cbd5e1; font-size: 0.9rem; margin-top: 12px; line-height: 1.6; }
+    .history {
+      margin-top: 16px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .history ul {
+      margin: 8px 0 0;
+      padding-right: 18px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+    }
+    .history li { margin-bottom: 6px; word-break: break-all; }
+    .security {
+      margin-top: 12px;
+      font-size: 0.82rem;
+      color: #94a3b8;
+    }
   </style>
 </head>
 <body>
@@ -87,7 +112,11 @@
       </div>
     </section>
 
-    <button type="button" onclick="runCheck()">بررسی مجدد وضعیت</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" onclick="runCheck()">بررسی مجدد وضعیت</button>
+      <button type="button" class="secondary" onclick="copyReport()">کپی گزارش</button>
+      <button type="button" class="secondary" onclick="clearHistory()">پاک کردن تاریخچه</button>
+    </div>
     <div class="note" id="logText">سیستم آماده دریافت ماژول‌های پایش واقعی است.</div>
 
     <hr style="border:0;border-top:1px solid #334155;margin:18px 0;">
@@ -100,12 +129,77 @@
       />
       <button type="submit">بررسی آدرس</button>
     </form>
+
+    <section class="history">
+      <div style="font-weight:700;font-size:0.92rem;">تاریخچه بررسی‌های اخیر</div>
+      <ul id="historyList">
+        <li>هنوز موردی ثبت نشده است.</li>
+      </ul>
+    </section>
+
+    <div class="security">یادآوری امنیتی: هیچ‌گاه عبارت بازیابی (Passphrase) یا کلید خصوصی را در داشبورد وارد نکن.</div>
   </main>
 
   <script>
+    const STORAGE_KEY = 'piguardian_history_v1';
+    let lastReport = 'هنوز گزارشی ثبت نشده است.';
+
+    function detectType(val) {
+      if (/^G[A-Z2-7]{55}$/.test(val)) return 'آدرس استلار/پای (فرمت ۵۶ کاراکتری)';
+      if (/^0x[a-fA-F0-9]{40}$/.test(val)) return 'آدرس EVM';
+      if (val.length >= 12) return 'شناسه/هش عمومی';
+      return 'کوتاه یا نامعتبر';
+    }
+
+    function loadHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      const items = loadHistory();
+      if (!items.length) {
+        list.innerHTML = '<li>هنوز موردی ثبت نشده است.</li>';
+        return;
+      }
+      list.innerHTML = items.map(item =>
+        '<li><strong>' + item.time + '</strong> — ' + item.type + ' (' + item.short + ')</li>'
+      ).join('');
+    }
+
+    function saveHistory(entry) {
+      const items = loadHistory();
+      items.unshift(entry);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 3)));
+      renderHistory();
+    }
+
+    function clearHistory() {
+      localStorage.removeItem(STORAGE_KEY);
+      renderHistory();
+      document.getElementById('logText').textContent = 'تاریخچه محلی پاک شد.';
+    }
+
+    function copyReport() {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastReport).then(() => {
+          document.getElementById('logText').textContent = 'گزارش کوتاه کپی شد: ' + lastReport;
+        }).catch(() => {
+          document.getElementById('logText').textContent = 'کپی خودکار ممکن نبود؛ متن: ' + lastReport;
+        });
+      } else {
+        document.getElementById('logText').textContent = 'گزارش: ' + lastReport;
+      }
+    }
+
     function runCheck() {
       const now = new Date().toLocaleTimeString('fa-IR');
       document.getElementById('lastCheck').textContent = now;
+      lastReport = 'PiGuardian | وضعیت: ' + document.getElementById('alertState').textContent + ' | زمان: ' + now;
       document.getElementById('logText').textContent = 'بررسی محلی در ساعت ' + now + ' انجام شد.';
     }
 
@@ -114,14 +208,25 @@
       const val = document.getElementById('addrInput').value.trim();
       const now = new Date().toLocaleTimeString('fa-IR');
       document.getElementById('lastCheck').textContent = now;
+
       if (!val) {
         document.getElementById('alertState').textContent = 'ناقص';
+        lastReport = 'PiGuardian | خطا: شناسه خالی | زمان: ' + now;
         document.getElementById('logText').textContent = 'لطفاً یک آدرس یا هش معتبر وارد کن.';
         return;
       }
-      document.getElementById('alertState').textContent = 'بررسی شد';
-      document.getElementById('logText').textContent = 'شناسه «' + val.slice(0, 14) + '...» در ' + now + ' ثبت شد.';
+
+      const type = detectType(val);
+      const shortId = val.length > 18 ? val.slice(0, 8) + '...' + val.slice(-6) : val;
+      const status = type !== 'کوتاه یا نامعتبر' ? 'بررسی شد' : 'هشدار فرمت';
+
+      document.getElementById('alertState').textContent = status;
+      lastReport = 'PiGuardian | ' + type + ' | ' + shortId + ' | ' + status + ' | ' + now;
+      document.getElementById('logText').textContent = type + ' | شناسه «' + shortId + '» در ' + now + ' ثبت شد.';
+      saveHistory({ time: now, type, short: shortId });
     }
+
+    renderHistory();
   </script>
 </body>
 </html>
